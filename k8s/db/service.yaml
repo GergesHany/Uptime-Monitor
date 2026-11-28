@@ -1,0 +1,13 @@
+# Headless service gives the StatefulSet pod a stable DNS name: db-0.db.uptime-monitor.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: uptime-monitor
+spec:
+  clusterIP: None
+  selector:
+    app: db
+  ports:
+    - port: 5432
+      targetPort: 5432

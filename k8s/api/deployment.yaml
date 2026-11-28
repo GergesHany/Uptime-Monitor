@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: uptime-monitor
+
+spec:
+  selector:
+    matchLabels:
+      app: api
+  template:  ## This defines the pod template for the deployment
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/gergeshany/uptime-monitor:sha-e3a8e5e
+          env:
+            - name: UPTIME_DATABASE_URL
+              value: postgresql+psycopg://postgres:gerges1020@db:5432/uptime
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "250m"
+            limits:
+              memory: "128Mi"
+              cpu: "500m"
+          ports:
+            - containerPort: 8000
