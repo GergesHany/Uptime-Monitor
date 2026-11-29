@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: uptime-monitor
+
+spec:
+  replicas: 1 ## Keep at 1: every replica checks every monitor, so more replicas duplicate results
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/gergeshany/uptime-monitor:sha-e3a8e5e
+          command: ["python", "-m", "uptime.worker"]
+          env:
+            - name: UPTIME_DATABASE_URL
+              value: postgresql+psycopg://postgres:gerges1020@db:5432/uptime
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "100m"
+            limits:
+              memory: "128Mi"
+              cpu: "250m"
