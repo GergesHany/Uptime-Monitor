@@ -16,5 +16,8 @@ spec:
           command: ["python", "-m", "uptime.migrate"]
           env:
             - name: UPTIME_DATABASE_URL
-              value: postgresql+psycopg://postgres:gerges1020@db:5432/uptime
+              valueFrom:
+                secretKeyRef:
+                  name: uptime-db
+                  key: UPTIME_DATABASE_URL
 

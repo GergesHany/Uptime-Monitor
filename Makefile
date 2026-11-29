@@ -54,6 +54,7 @@ clean: ## Stop the stack and delete data
 run-cluster: ## Run a local cluster with 3 nodes
 	@kind get clusters | grep -qx '$(CLUSTER)' || kind create cluster --config k8s/cluster.yaml
 	$(KUBECTL) apply -f k8s/api/namespace.yaml
+	$(KUBECTL) apply -f k8s/secrets/
 	$(KUBECTL) apply -f k8s/db/
 	$(KUBECTL) -n uptime-monitor rollout status statefulset/db --timeout=180s
 	$(KUBECTL) -n uptime-monitor delete job migrate --ignore-not-found

@@ -18,7 +18,10 @@ spec:
           image: ghcr.io/gergeshany/uptime-monitor:sha-e3a8e5e
           env:
             - name: UPTIME_DATABASE_URL
-              value: postgresql+psycopg://postgres:gerges1020@db:5432/uptime
+              valueFrom:
+                secretKeyRef:
+                  name: uptime-db
+                  key: UPTIME_DATABASE_URL
           resources:
             requests:
               memory: "64Mi"
@@ -28,3 +31,15 @@ spec:
               cpu: "500m"
           ports:
             - containerPort: 8000
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
