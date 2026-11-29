@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  namespace: uptime-monitor
+spec:
+  template:
+    metadata:
+      labels:
+        app: migrate
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: ghcr.io/gergeshany/uptime-monitor:sha-e3a8e5e
+          command: ["python", "-m", "uptime.migrate"]
+          env:
+            - name: UPTIME_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: uptime-db
+                  key: UPTIME_DATABASE_URL
+

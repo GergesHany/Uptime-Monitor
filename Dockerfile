@@ -21,6 +21,11 @@ ENV PATH="/app/.venv/bin:$PATH" \
 
 WORKDIR /app
 
+# Apply Debian security fixes not yet baked into the base image.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 

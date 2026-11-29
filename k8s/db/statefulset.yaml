@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  namespace: uptime-monitor
+spec:
+  serviceName: db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: db
+          image: postgres:18-alpine
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              value: gerges1020
+            - name: POSTGRES_DB
+              value: uptime
+          ports:
+            - containerPort: 5432
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "1000m"
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql
+  volumeClaimTemplates: ## This defines the persistent volume claim template for the StatefulSet
+    - metadata:
+        name: pgdata
+      spec:
+        accessModes:
+          - ReadWriteOnce ## This specifies that the volume can be mounted as read-write by a single node
+        resources:
+          requests:
+            storage: 1Gi

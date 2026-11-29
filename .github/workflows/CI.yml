@@ -58,6 +58,7 @@ jobs:
           context: .
           push: false
           load: true
+          pull: true
           tags: uptime-monitor:scan
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

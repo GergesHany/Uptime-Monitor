@@ -1,7 +1,9 @@
 .DEFAULT_GOAL := help
 COMPOSE ?= docker compose
+CLUSTER ?= up-time-monitor
+KUBECTL ?= kubectl --context kind-$(CLUSTER)
 
-.PHONY: help install fmt lint test check run api worker up down logs ps clean
+.PHONY: help install fmt lint test check run api worker up down logs ps clean run-cluster
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -48,3 +50,17 @@ ps: ## Show running services and memory usage
 
 clean: ## Stop the stack and delete data
 	$(COMPOSE) down -v
+
+run-cluster: ## Run a local cluster with 3 nodes
+	@kind get clusters | grep -qx '$(CLUSTER)' || kind create cluster --config k8s/cluster.yaml
+	$(KUBECTL) apply -f k8s/api/namespace.yaml
+	$(KUBECTL) apply -f k8s/secrets/
+	$(KUBECTL) apply -f k8s/db/
+	$(KUBECTL) -n uptime-monitor rollout status statefulset/db --timeout=180s
+	$(KUBECTL) -n uptime-monitor delete job migrate --ignore-not-found
+	$(KUBECTL) apply -f k8s/migrate/
+	$(KUBECTL) -n uptime-monitor wait --for=condition=complete job/migrate --timeout=180s
+	$(KUBECTL) apply -f k8s/api/
+	$(KUBECTL) -n uptime-monitor rollout status deployment/api --timeout=180s
+	$(KUBECTL) apply -f k8s/worker/
+	$(KUBECTL) -n uptime-monitor rollout status deployment/worker --timeout=180s
