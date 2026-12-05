@@ -5,12 +5,8 @@ KUBECTL ?= kubectl --context kind-$(CLUSTER)
 
 VAULT_DEV_ROOT_TOKEN ?= root
 VAULT_KV_PATH ?= secret/my-app/config
-VAULT_DB_USER ?= postgres
-VAULT_DB_PASSWORD ?= gerges1020
-VAULT_DB_NAME ?= uptime
-VAULT_DB_HOST ?= db
 
-.PHONY: help install fmt lint test check run api worker up down logs ps clean run-cluster deploy-cluster install-vault seed-vault configure-vault-auth deploy-vault vault-ui
+.PHONY: help install fmt lint test check run api worker up down logs ps clean run-cluster deploy-cluster install-vault configure-vault-auth deploy-vault vault-ui
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -74,12 +70,6 @@ install-vault: ## Install Vault (dev mode) and the Vault Secrets Operator
 		--namespace vault-secrets-operator --create-namespace \
 		--wait --timeout 5m
 
-seed-vault: ## Seed the uptime DB credentials into Vault KV
-	$(KUBECTL) -n vault exec vault-0 -- vault kv put $(VAULT_KV_PATH) \
-		UPTIME_DATABASE_URL='postgresql+psycopg://$(VAULT_DB_USER):$(VAULT_DB_PASSWORD)@$(VAULT_DB_HOST):5432/$(VAULT_DB_NAME)' \
-		POSTGRES_USER='$(VAULT_DB_USER)' \
-		POSTGRES_PASSWORD='$(VAULT_DB_PASSWORD)' \
-		POSTGRES_DB='$(VAULT_DB_NAME)'
 
 configure-vault-auth: ## Enable Vault Kubernetes auth + policy/role for VSO
 	$(KUBECTL) -n vault exec vault-0 -- vault auth enable kubernetes || true
@@ -95,22 +85,32 @@ configure-vault-auth: ## Enable Vault Kubernetes auth + policy/role for VSO
 		bound_service_account_namespaces=uptime-monitor \
 		policies=uptime ttl=1h
 
-deploy-vault: install-vault seed-vault configure-vault-auth ## Install Vault/VSO, seed KV, and sync uptime-db
+deploy-vault: install-vault configure-vault-auth ## Install Vault/VSO, apply VaultAuth/Connection/StaticSecret; then set keys in UI
 	$(KUBECTL) apply -f k8s/secrets/
-	$(KUBECTL) -n uptime-monitor wait --for=condition=SecretSynced vaultstaticsecret/vault-secrets --timeout=120s
+	@echo ""
+	@echo "==> Vault is ready, but uptime-db is NOT synced yet."
+	@echo "    1) Run: make vault-ui"
+	@echo "    2) Sign in (Token: $(VAULT_DEV_ROOT_TOKEN)), go to Secrets engine 'secret', path 'my-app/config'"
+	@echo "    3) Create/save these keys: POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, UPTIME_DATABASE_URL"
+	@echo "       Example UPTIME_DATABASE_URL: postgresql+psycopg://<user>:<pass>@db:5432/<db>"
+	@echo "    4) Then: make deploy-cluster (or continue manually: wait for SecretSynced + apply k8s/db k8s/migrate k8s/api k8s/worker)"
+
 
 vault-ui: ## Port-forward the Vault UI to http://localhost:8200
 	$(KUBECTL) -n vault port-forward svc/vault 8200:8200
 
-deploy-cluster: ## Deploy api, worker, migrate, and dependencies to the local cluster
+deploy-cluster: ## Deploy api, worker, migrate, and dependencies to the local cluster (set Vault secrets in UI first after deploy-vault)
 	$(KUBECTL) apply -f k8s/api/namespace.yaml
 	@$(MAKE) deploy-vault
-	$(KUBECTL) apply -f k8s/db/
-	$(KUBECTL) -n uptime-monitor rollout status statefulset/db --timeout=180s
-	$(KUBECTL) -n uptime-monitor delete job migrate --ignore-not-found
-	$(KUBECTL) apply -f k8s/migrate/
-	$(KUBECTL) -n uptime-monitor wait --for=condition=complete job/migrate --timeout=180s
-	$(KUBECTL) apply -f k8s/api/
-	$(KUBECTL) -n uptime-monitor rollout status deployment/api --timeout=180s
-	$(KUBECTL) apply -f k8s/worker/
-	$(KUBECTL) -n uptime-monitor rollout status deployment/worker --timeout=180s
+	@echo ""
+	@echo "==> Set the KV secrets in Vault UI (make vault-ui) at path $(VAULT_KV_PATH), then run:"
+	@echo "    $(KUBECTL) -n uptime-monitor wait --for=condition=SecretSynced vaultstaticsecret/vault-secrets --timeout=120s"
+	@echo "    $(KUBECTL) apply -f k8s/db/"
+	@echo "    $(KUBECTL) -n uptime-monitor rollout status statefulset/db --timeout=180s"
+	@echo "    $(KUBECTL) -n uptime-monitor delete job migrate --ignore-not-found"
+	@echo "    $(KUBECTL) apply -f k8s/migrate/"
+	@echo "    $(KUBECTL) -n uptime-monitor wait --for=condition=complete job/migrate --timeout=180s"
+	@echo "    $(KUBECTL) apply -f k8s/api/"
+	@echo "    $(KUBECTL) -n uptime-monitor rollout status deployment/api --timeout=180s"
+	@echo "    $(KUBECTL) apply -f k8s/worker/"
+	@echo "    $(KUBECTL) -n uptime-monitor rollout status deployment/worker --timeout=180s"
