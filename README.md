@@ -34,6 +34,62 @@ make clean     # stop and wipe data
 
 Run `make` to list every target.
 
+## Run on Kubernetes (kind)
+
+Requirements: [kind](https://kind.sigs.k8s.io/), [kubectl](https://kubernetes.io/docs/tasks/tools/),
+[Helm](https://helm.sh/docs/intro/install/), Docker, make.
+
+Secrets live in [Vault](https://developer.hashicorp.com/vault) and are synced into the cluster by the
+[Vault Secrets Operator](https://developer.hashicorp.com/vault/docs/platform/k8s/vso) as the
+`uptime-db` Secret.
+
+1. Create the cluster (1 control plane, 2 workers) and install Vault and the operator:
+
+   ```bash
+   make run-cluster
+   ```
+
+2. Open the Vault UI in a second terminal and keep it running:
+
+   ```bash
+   make vault-ui   # http://localhost:8200
+   ```
+
+   Sign in with the token `root`. In the `secret` engine, create a secret whose path is exactly
+   `my-app/config` (not `my-app`) with these keys:
+
+   | Key | Example |
+   |---|---|
+   | `POSTGRES_USER` | `uptime` |
+   | `POSTGRES_PASSWORD` | `change-me` |
+   | `POSTGRES_DB` | `uptime` |
+   | `UPTIME_DATABASE_URL` | `postgresql+psycopg://uptime:change-me@db:5432/uptime` |
+
+   The host in the URL is `db` (the in-cluster Service), not `localhost`. URL-encode special
+   characters in the password, for example `@` becomes `%40`.
+
+3. Deploy the database, run the migration, then start the api and worker:
+
+   ```bash
+   make deploy-app
+   ```
+
+4. Reach the app:
+
+   ```bash
+   kubectl --context kind-up-time-monitor -n uptime-monitor port-forward svc/api 8000:8000
+   # http://localhost:8000
+   ```
+
+5. Tear everything down (cluster, pods, volumes and Vault data):
+
+   ```bash
+   make cluster-clean
+   ```
+
+> Vault runs in **dev mode**: its data is in memory only. If the `vault-0` pod restarts, run
+> `make deploy-cluster` and enter the keys again.
+
 ## Configuration
 
 All configuration comes from environment variables (twelve-factor):
