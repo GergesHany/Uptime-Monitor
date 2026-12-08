@@ -6,7 +6,7 @@ KUBECTL ?= kubectl --context kind-$(CLUSTER)
 VAULT_DEV_ROOT_TOKEN ?= root
 VAULT_KV_PATH ?= secret/my-app/config
 
-.PHONY: help install fmt lint test check run api worker up down logs ps clean run-cluster deploy-cluster install-vault configure-vault-auth deploy-vault vault-ui
+.PHONY: help install fmt lint test check run api worker up down logs ps clean run-cluster deploy-cluster install-vault configure-vault-auth deploy-vault vault-ui deploy-app cluster-clean
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -72,6 +72,8 @@ install-vault: ## Install Vault (dev mode) and the Vault Secrets Operator
 
 
 configure-vault-auth: ## Enable Vault Kubernetes auth + policy/role for VSO
+	$(KUBECTL) -n vault wait --for=create pod/vault-0 --timeout=120s
+	$(KUBECTL) -n vault wait --for=condition=Ready pod/vault-0 --timeout=300s
 	$(KUBECTL) -n vault exec vault-0 -- vault auth enable kubernetes || true
 	$(KUBECTL) -n vault exec vault-0 -- sh -c 'vault write auth/kubernetes/config \
 		kubernetes_host="https://kubernetes.default.svc:443" \
@@ -93,24 +95,27 @@ deploy-vault: install-vault configure-vault-auth ## Install Vault/VSO, apply Vau
 	@echo "    2) Sign in (Token: $(VAULT_DEV_ROOT_TOKEN)), go to Secrets engine 'secret', path 'my-app/config'"
 	@echo "    3) Create/save these keys: POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, UPTIME_DATABASE_URL"
 	@echo "       Example UPTIME_DATABASE_URL: postgresql+psycopg://<user>:<pass>@db:5432/<db>"
-	@echo "    4) Then: make deploy-cluster (or continue manually: wait for SecretSynced + apply k8s/db k8s/migrate k8s/api k8s/worker)"
+	@echo "    4) Then: make deploy-app"
 
 
 vault-ui: ## Port-forward the Vault UI to http://localhost:8200
 	$(KUBECTL) -n vault port-forward svc/vault 8200:8200
 
-deploy-cluster: ## Deploy api, worker, migrate, and dependencies to the local cluster (set Vault secrets in UI first after deploy-vault)
+deploy-cluster: ## Install Vault/VSO and apply secrets config (then set Vault keys in UI and run deploy-app)
 	$(KUBECTL) apply -f k8s/api/namespace.yaml
 	@$(MAKE) deploy-vault
-	@echo ""
-	@echo "==> Set the KV secrets in Vault UI (make vault-ui) at path $(VAULT_KV_PATH), then run:"
-	@echo "    $(KUBECTL) -n uptime-monitor wait --for=condition=SecretSynced vaultstaticsecret/vault-secrets --timeout=120s"
-	@echo "    $(KUBECTL) apply -f k8s/db/"
-	@echo "    $(KUBECTL) -n uptime-monitor rollout status statefulset/db --timeout=180s"
-	@echo "    $(KUBECTL) -n uptime-monitor delete job migrate --ignore-not-found"
-	@echo "    $(KUBECTL) apply -f k8s/migrate/"
-	@echo "    $(KUBECTL) -n uptime-monitor wait --for=condition=complete job/migrate --timeout=180s"
-	@echo "    $(KUBECTL) apply -f k8s/api/"
-	@echo "    $(KUBECTL) -n uptime-monitor rollout status deployment/api --timeout=180s"
-	@echo "    $(KUBECTL) apply -f k8s/worker/"
-	@echo "    $(KUBECTL) -n uptime-monitor rollout status deployment/worker --timeout=180s"
+
+deploy-app: ## Deploy db, migrate, api and worker (after Vault keys are set in the UI)
+	$(KUBECTL) -n uptime-monitor wait --for=condition=SecretSynced vaultstaticsecret/vault-secrets --timeout=120s
+	$(KUBECTL) apply -f k8s/db/
+	$(KUBECTL) -n uptime-monitor rollout status statefulset/db --timeout=180s
+	$(KUBECTL) -n uptime-monitor delete job migrate --ignore-not-found
+	$(KUBECTL) apply -f k8s/migrate/
+	$(KUBECTL) -n uptime-monitor wait --for=condition=complete job/migrate --timeout=180s
+	$(KUBECTL) apply -f k8s/api/
+	$(KUBECTL) -n uptime-monitor rollout status deployment/api --timeout=180s
+	$(KUBECTL) apply -f k8s/worker/
+	$(KUBECTL) -n uptime-monitor rollout status deployment/worker --timeout=180s
+
+cluster-clean: ## Delete the local kind cluster (all pods, volumes, Vault data and secrets)
+	kind delete cluster --name $(CLUSTER)
