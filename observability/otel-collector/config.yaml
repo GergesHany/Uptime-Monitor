@@ -1,0 +1,44 @@
+# Single OTLP entry point for api + worker. Each pipeline forwards one signal to
+# the backend that understands it (based on github.com/david-wagih/yt-live-obs-stack).
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+
+exporters:
+  # Push to Prometheus via remote-write. service.name becomes the "job" label,
+  # so series land as job="uptime-api" / job="uptime-worker".
+  prometheusremotewrite:
+    endpoint: http://prometheus:9090/api/v1/write
+  # Loki 3.x native OTLP ingestion; trace_id/span_id kept as structured metadata.
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+  # Tempo speaks OTLP/gRPC natively.
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  # Uncomment (and add to a pipeline) to see raw telemetry in the collector logs.
+  # debug:
+  #   verbosity: basic
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheusremotewrite]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/loki]
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/tempo]

@@ -1,0 +1,18 @@
+groups:
+  - name: uptime
+    rules:
+      - alert: UptimeMonitorDown
+        expr: uptime_monitor_up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.monitor }} is down"
+          description: "{{ $labels.url }} has failed its checks for more than 2 minutes."
+      - alert: UptimeWorkerCycleFailing
+        expr: increase(uptime_check_cycle_failures_total[5m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Worker check cycles are failing"
+          description: "The worker raised errors in the last 5 minutes; check its logs in Loki."

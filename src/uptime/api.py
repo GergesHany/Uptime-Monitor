@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
@@ -13,8 +14,12 @@ from sqlalchemy.orm import Session
 from uptime.config import settings
 from uptime.db import get_session
 from uptime.models import CheckResult, Monitor
+from uptime.telemetry import setup_telemetry
 
 app = FastAPI(title="Uptime Monitor")
+if setup_telemetry("uptime-api"):
+    # Request spans plus http.server.* duration metrics for every route (probes excluded).
+    FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz,readyz")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 SessionDep = Annotated[Session, Depends(get_session)]

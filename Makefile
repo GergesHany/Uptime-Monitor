@@ -1,12 +1,13 @@
 .DEFAULT_GOAL := help
 COMPOSE ?= docker compose
+OBS = $(COMPOSE) -f docker-compose.yml -f docker-compose.observability.yml
 CLUSTER ?= up-time-monitor
 KUBECTL ?= kubectl --context kind-$(CLUSTER)
 
 VAULT_DEV_ROOT_TOKEN ?= root
 VAULT_KV_PATH ?= secret/my-app/config
 
-.PHONY: help install fmt lint test check run api worker up down logs ps clean run-cluster deploy-cluster install-vault configure-vault-auth deploy-vault vault-ui deploy-app cluster-clean
+.PHONY: help install fmt lint test check run api worker up down logs ps clean up-obs down-obs clean-obs traffic traffic-errors traffic-outage traffic-incident run-cluster deploy-cluster install-vault configure-vault-auth deploy-vault vault-ui deploy-app cluster-clean
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -53,6 +54,32 @@ ps: ## Show running services and memory usage
 
 clean: ## Stop the stack and delete data
 	$(COMPOSE) down -v
+
+up-obs: ## Start the stack + observability (Grafana :3000, Prometheus :9090)
+	$(OBS) up --build -d
+	@echo ""
+	@echo "==> Grafana:    http://localhost:3000  (dashboard: Uptime Monitor)"
+	@echo "==> Prometheus: http://localhost:9090"
+	@echo "==> API:        http://localhost:8000"
+
+down-obs: ## Stop the stack + observability (keeps data)
+	$(OBS) down
+
+clean-obs: ## Stop the stack + observability and delete all data
+	$(OBS) down -v
+
+# Traffic generator (stdlib only). Extra flags: make traffic ARGS="--duration 60 --rate 10"
+traffic: ## Generate normal traffic against the API (Ctrl-C to stop)
+	python3 loadgen/generate_traffic.py normal $(ARGS)
+
+traffic-errors: ## Generate 4xx traffic (404 / 422)
+	python3 loadgen/generate_traffic.py errors $(ARGS)
+
+traffic-outage: ## Add unreachable monitors so the worker reports them DOWN
+	python3 loadgen/generate_traffic.py outage $(ARGS)
+
+traffic-incident: ## Mixed traffic + errors + DOWN monitors
+	python3 loadgen/generate_traffic.py incident $(ARGS)
 
 run-cluster: ## Run a local cluster with 3 nodes
 	@kind get clusters | grep -qx '$(CLUSTER)' || kind create cluster --config k8s/cluster.yaml
