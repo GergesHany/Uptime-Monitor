@@ -5,9 +5,14 @@
 x-app: &app
   build: .
   image: localhost/uptime-monitor:latest
-  environment:
+  environment: &app-env
     UPTIME_DATABASE_URL: postgresql+psycopg://postgres:gerges1020@db:5432/uptime
     UPTIME_CHECK_INTERVAL_SECONDS: "15"
+    # Telemetry goes to the otel-collector from docker-compose.observability.yml (make up-obs).
+    # With plain `make up` the collector is absent: exporters log warnings, the app keeps working.
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    OTEL_SEMCONV_STABILITY_OPT_IN: http # stable HTTP metric names (http_server_request_duration_seconds)
+    DEPLOYMENT_ENVIRONMENT: local
 
 ## 2. Reuse the entire block with an alias (*app)
 
@@ -38,6 +43,9 @@ services:
   api:
     <<: *app
     command: ["-m", "uvicorn", "uptime.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: uptime-api
     ports:
       - "8000:8000"
     depends_on:
@@ -47,6 +55,9 @@ services:
   worker:
     <<: *app
     command: ["-m", "uptime.worker"]
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: uptime-worker
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -1,0 +1,8 @@
+# No scrape_configs: metrics are pushed by the otel-collector via remote-write
+# (enabled with --web.enable-remote-write-receiver in docker-compose.observability.yml).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules.yml

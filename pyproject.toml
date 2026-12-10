@@ -5,8 +5,15 @@ description = "Self-hosted uptime monitor and status page"
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.162.0",
+    "greenlet>=3.5.6",
     "httpx>=0.28.1",
     "jinja2>=3.1.6",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.46.1",
+    "opentelemetry-instrumentation-fastapi>=0.67b1",
+    "opentelemetry-instrumentation-httpx>=0.67b1",
+    "opentelemetry-instrumentation-logging>=0.67b1",
+    "opentelemetry-instrumentation-sqlalchemy>=0.67b1",
+    "opentelemetry-sdk>=1.46.1",
     "psycopg[binary]>=3.3.6",
     "pydantic-settings>=2.16.1",
     "sqlalchemy>=2",

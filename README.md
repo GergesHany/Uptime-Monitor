@@ -34,6 +34,70 @@ make clean     # stop and wipe data
 
 Run `make` to list every target.
 
+## Observability (Prometheus, Loki, Tempo, Grafana)
+
+`make up-obs` starts the stack together with a full observability stack
+([docker-compose.observability.yml](docker-compose.observability.yml)). The api and worker send
+all three signals over OpenTelemetry (OTLP) to one collector, which passes each one to its store:
+
+```
+api ────┐                          ┌─ metrics → Prometheus (remote-write) ─┐
+        ├─ OTLP :4317 → otel-collector ─ logs  → Loki (OTLP/HTTP)          ├─→ Grafana :3000
+worker ─┘                          └─ traces  → Tempo (OTLP/gRPC)         ─┘
+```
+
+| Tool | Answers | Example |
+|---|---|---|
+| Prometheus | *Is something wrong, and how much?* | Monitors down, checks per second, API error rate |
+| Loki | *What exactly happened?* | `DOWN https://x -> ConnectError ...` |
+| Tempo | *Where did the time go?* | One check cycle: SQL queries plus each HTTP check |
+
+```bash
+make up-obs      # app + observability
+# Grafana:    http://localhost:3000 (dashboard "Uptime Monitor", anonymous admin)
+# Prometheus: http://localhost:9090 (Alerts tab: UptimeMonitorDown)
+make down-obs    # stop (keeps data); make clean-obs also wipes it
+```
+
+To get something to look at, generate traffic with
+[loadgen/generate_traffic.py](loadgen/generate_traffic.py) (standard library only):
+
+```bash
+make traffic            # normal browsing: 2xx requests
+make traffic-errors     # 404 and 422 responses
+make traffic-outage     # adds unreachable "loadgen-*" monitors: DOWN in logs, alert fires
+make traffic-incident   # all of the above at once
+make traffic ARGS="--duration 60 --rate 10"   # extra options; see --help
+```
+
+The `loadgen-*` monitors are deleted when the script exits (Ctrl-C), unless you pass `--keep`.
+If `UPTIME_ADMIN_TOKEN` is set, also pass `ARGS="--admin-token <token>"`.
+
+Telemetry is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so `make test`, `make api` and
+`make worker` run without it. Configuration lives in [observability/](observability/).
+
+Example queries (Grafana → Explore):
+
+| Store | Query |
+|---|---|
+| Prometheus | `sum by (result) (rate(uptime_checks_total[5m]))` |
+| Prometheus | `uptime_monitor_up == 0` (monitors that are down) |
+| Prometheus | `histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{job="uptime-api"}[5m])))` |
+| Loki | `{service_name="uptime-worker"} \|= "DOWN"` (click **TraceID** on a line to open its trace) |
+| Tempo | `{resource.service.name="uptime-api" && duration > 200ms}` |
+
+Application metrics:
+
+| Metric | Type | Labels |
+|---|---|---|
+| `uptime_checks_total` | counter | `result` (`up` / `down`) |
+| `uptime_check_duration_seconds` | histogram | `result` |
+| `uptime_monitor_up` | gauge (1 / 0) | `monitor`, `url` |
+| `uptime_check_cycle_failures_total` | counter | |
+| `http_server_request_duration_seconds` | histogram (API) | `http_route`, `http_request_method`, `http_response_status_code` |
+
+The design is based on [david-wagih/yt-live-obs-stack](https://github.com/david-wagih/yt-live-obs-stack).
+
 ## Run on Kubernetes (kind)
 
 Requirements: [kind](https://kind.sigs.k8s.io/), [kubectl](https://kubernetes.io/docs/tasks/tools/),
@@ -100,6 +164,8 @@ All configuration comes from environment variables (twelve-factor):
 | `UPTIME_CHECK_INTERVAL_SECONDS` | `30` | Time between check cycles |
 | `UPTIME_CHECK_TIMEOUT_SECONDS` | `10` | Per-request timeout |
 | `UPTIME_ADMIN_TOKEN` | *(empty)* | If set, creating or deleting monitors needs `Authorization: Bearer <token>` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | *(empty)* | If set, send traces, metrics and logs over OTLP (for example `http://otel-collector:4317`) |
+| `OTEL_SERVICE_NAME` | `uptime-api` / `uptime-worker` | Service name in Grafana (`job` label in Prometheus) |
 
 > ⚠️ Set `UPTIME_ADMIN_TOKEN` before exposing the app publicly. Otherwise anyone can make the
 > worker request arbitrary URLs (SSRF).
