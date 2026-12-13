@@ -38,7 +38,7 @@ api: ## Run the API locally
 worker: ## Run the worker locally
 	uv run python -m uptime.worker
 
-# Compose targets below work once compose.yaml exists (we write it live).
+# Docker Compose targets (docker-compose.yml).
 up: ## Start the full stack (db, migrate, api, worker)
 	$(COMPOSE) up --build -d
 
