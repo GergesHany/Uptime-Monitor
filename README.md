@@ -1,7 +1,7 @@
-# Uptime Monitor — an end-to-end DevOps project, built live
+# Uptime Monitor — an end-to-end DevOps project
 
-A self-hosted uptime monitor and status page, built and operated live on YouTube while applying
-DevOps practices end to end: CI/CD, containers, observability, Kubernetes and secrets management.
+A self-hosted uptime monitor and status page, built to apply DevOps practices end to end:
+CI/CD, containers, observability, Kubernetes and secrets management.
 Everything runs locally, so the total cloud cost is **$0**.
 
 ![Architecture](docs/articheture.png)
